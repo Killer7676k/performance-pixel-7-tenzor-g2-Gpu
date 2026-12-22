@@ -1,0 +1,49 @@
+name: Publish KernelSU Release
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag (for example v5.0.7)"
+        required: true
+        default: "v5.0.7"
+
+permissions:
+  contents: write
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref }}
+
+      - name: Verify release assets
+        run: |
+          set -euo pipefail
+          test -f release-assets/tensor_g2_performance_engine-v5.0.7-KernelSU.zip
+          test -f release-assets/mali_g710_adaptive_performance-v5.0.7-KernelSU.zip
+          test -f ota/update-manifest.json
+          sha256sum release-assets/*.zip
+
+      - name: Create or update GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}
+        run: |
+          set -euo pipefail
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" \
+              release-assets/tensor_g2_performance_engine-v5.0.7-KernelSU.zip \
+              release-assets/mali_g710_adaptive_performance-v5.0.7-KernelSU.zip --clobber
+          else
+            gh release create "$TAG" \
+              release-assets/tensor_g2_performance_engine-v5.0.7-KernelSU.zip \
+              release-assets/mali_g710_adaptive_performance-v5.0.7-KernelSU.zip \
+              --title "$TAG" --generate-notes
+          fi
